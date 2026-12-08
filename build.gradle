@@ -5,7 +5,7 @@ plugins {
 }
 
 group = 'sh.libre.scim'
-version = '1.0-patch.11'
+version = '1.0-patch.12'
 description = 'keycloak-scim'
 
 java.sourceCompatibility = JavaVersion.VERSION_17
@@ -16,6 +16,10 @@ rewrite {
             "org.openrewrite.staticanalysis.JavaApiBestPractices"
     )
     activeStyle("org.openrewrite.java.IntelliJ")
+}
+
+configurations {
+    testImplementation.extendsFrom compileOnly
 }
 
 repositories {
