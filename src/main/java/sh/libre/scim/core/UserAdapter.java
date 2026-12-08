@@ -166,8 +166,9 @@ public class UserAdapter extends Adapter<UserModel, User> {
     public void apply(User user) {
         setExternalId(user.getId().get());
         setUsername(user.getUserName().get());
-        setDisplayName(user.getDisplayName().get());
-        setActive(user.isActive().get());
+        // Optional per RFC 7643; some downstreams leave them out of the create response.
+        user.getDisplayName().ifPresent(this::setDisplayName);
+        user.isActive().ifPresent(this::setActive);
         if (user.getEmails().size() > 0) {
             setEmail(user.getEmails().get(0).getValue().get());
         }
