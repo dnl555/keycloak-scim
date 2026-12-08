@@ -1,5 +1,7 @@
 package sh.libre.scim.core;
 
+import sh.libre.scim.jpa.ScimResource;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -31,11 +33,7 @@ public class GroupAdapter extends Adapter<GroupModel, Group> {
     // outgoing Group payloads can include each member's "display" without
     // re-querying the user model from inside toSCIM/toPatchBuilder.
     private Map<String, String> memberDisplays = new HashMap<>();
-    // Keycloak user id -> externalId attribute (typically the SCIM-inbound
-    // client's identifier for the user, e.g. Okta's "00u..." id). Populated
-    // in apply(GroupModel). When non-empty, used as members[].value in the
-    // outgoing payload so downstreams that key membership rows by the
-    // upstream IdP identifier resolve consistently across SCIM clients.
+    // Keycloak user id -> IdP externalId attribute; members[].value only when no downstream key exists yet.
     private Map<String, String> memberExternalIds = new HashMap<>();
     // Group's own SCIM externalId attribute (typically the SCIM-inbound
     // client's identifier for the group). Populated in apply(GroupModel).
@@ -44,6 +42,11 @@ public class GroupAdapter extends Adapter<GroupModel, Group> {
 
     public GroupAdapter(KeycloakSession session, String componentId) {
         super(session, componentId, "Group", Logger.getLogger(GroupAdapter.class));
+    }
+
+    // Same key the User is addressed by; the IdP identifier only before the downstream assigned one.
+    private String memberValue(String member, ScimResource userMapping) {
+        return UserAdapter.resolveExternalId(userMapping.getExternalId(), memberExternalIds.get(member), member);
     }
 
     public String getDisplayName() {
@@ -120,19 +123,7 @@ public class GroupAdapter extends Adapter<GroupModel, Group> {
                 var groupMember = new Member();
                 try {
                     var userMapping = this.query("findById", member, "User").getSingleResult();
-                    // Prefer the user's SCIM externalId attribute as
-                    // members[].value so downstreams that index members by
-                    // the upstream IdP identifier (e.g. Okta id, set on
-                    // Keycloak users by inbound SCIM provisioning) keep
-                    // resolving the same member across SCIM client
-                    // implementations. Fall back to the local SCIM-mapping
-                    // external id if no externalId attribute is set on
-                    // the user.
-                    String externalAttr = memberExternalIds.get(member);
-                    String valueId = (externalAttr != null && !externalAttr.isEmpty())
-                            ? externalAttr
-                            : userMapping.getExternalId();
-                    groupMember.setValue(valueId);
+                    groupMember.setValue(memberValue(member, userMapping));
                     var ref = new URI(String.format("Users/%s", userMapping.getExternalId()));
                     groupMember.setRef(ref.toString());
                     // Populate "display" with the Keycloak username and "type"
@@ -221,15 +212,8 @@ public class GroupAdapter extends Adapter<GroupModel, Group> {
         if (members.size() > 0) {
             for (String member : members) {
                 var userMapping = this.query("findById", member, "User").getSingleResult();
-                // See toSCIM(): prefer the user's SCIM externalId attribute
-                // for members[].value, fall back to the SCIM-mapping
-                // external id otherwise.
-                String externalAttr = memberExternalIds.get(member);
-                String valueId = (externalAttr != null && !externalAttr.isEmpty())
-                        ? externalAttr
-                        : userMapping.getExternalId();
                 var memberBuilder = Member.builder()
-                        .value(valueId)
+                        .value(memberValue(member, userMapping))
                         .type("User");
                 var display = memberDisplays.get(member);
                 if (display != null && !display.isEmpty()) {
