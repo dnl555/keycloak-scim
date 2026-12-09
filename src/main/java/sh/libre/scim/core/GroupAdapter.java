@@ -211,7 +211,13 @@ public class GroupAdapter extends Adapter<GroupModel, Group> {
         patchBuilder = scimRequestBuilder.patch(url, Group.class);
         if (members.size() > 0) {
             for (String member : members) {
-                var userMapping = this.query("findById", member, "User").getSingleResult();
+                ScimResource userMapping;
+                try {
+                    userMapping = this.query("findById", member, "User").getSingleResult();
+                } catch (NoResultException e) {
+                    LOGGER.warnf("group %s: member %s has no downstream user, left out", id, member);
+                    continue;
+                }
                 var memberBuilder = Member.builder()
                         .value(memberValue(member, userMapping))
                         .type("User");
